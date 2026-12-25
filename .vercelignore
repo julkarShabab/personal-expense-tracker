@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv/
+venv/
+.vercel/
+__pycache__/
+tests/
+migration/
+data/
+*.sqlite*
+*.db

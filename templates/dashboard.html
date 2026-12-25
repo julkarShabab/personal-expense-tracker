@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b2927">
+<meta name="description" content="Your personal finances, neatly organised.">
+<title>My Expense — Personal Tracker</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" aria-label="Navigation">
+  <a class="brand" href="#dashboard" data-nav="dashboard"><span class="brand-icon" data-icon="wallet"></span><span><strong>My Expense</strong><small>Personal tracker</small></span></a>
+  <nav class="nav">
+    <a href="#dashboard" class="nav-link active" data-nav="dashboard"><span data-icon="home"></span>Dashboard</a>
+    <a href="#daily" class="nav-link" data-nav="daily"><span data-icon="receipt"></span>Expenses</a>
+    <a href="#income" class="nav-link" data-nav="income"><span data-icon="income"></span>Income</a>
+    <a href="#fixed" class="nav-link" data-nav="fixed"><span data-icon="calendar"></span>Fixed expenses</a>
+    <a href="#accounts" class="nav-link" data-nav="accounts"><span data-icon="bank"></span>Accounts</a>
+    <div class="nav-rule"></div>
+    <a href="#activity" class="nav-link" data-nav="activity"><span data-icon="activity"></span>Spending heatmap</a>
+    <button class="nav-link" data-action="categories"><span data-icon="sliders"></span>Categories</button>
+  </nav>
+  <div class="sidebar-tools">
+    <button class="nav-link" data-action="data-migration"><span data-icon="transfer"></span>Import / export data</button>
+    <button class="nav-link reset-nav" data-action="reset-data"><span data-icon="undo"></span>Reset data</button>
+  </div>
+  <div class="sidebar-bottom">
+    <span class="user-avatar" data-icon="user"></span><span class="user-profile"><strong>{{ username }}</strong><small>Synced to your account</small></span><button class="logout-button" data-action="logout" title="Log out" aria-label="Log out"><span data-icon="logout"></span></button>
+  </div>
+</aside>
+<main class="main" id="dashboard">
+  <header class="topbar">
+    <div><h1 id="page-title">Dashboard</h1><p id="page-subtitle">Your finances at a glance</p></div>
+    <div class="header-actions">
+      <button class="button secondary" data-action="export-csv"><span data-icon="download"></span> Export CSV</button>
+      <button class="button primary" data-action="add-expense"><span data-icon="plus"></span> Add expense</button>
+    </div>
+  </header>
+  <div class="page-context" id="page-context">
+    <span class="context-label" id="context-label">Monthly overview</span>
+    <div class="month-control"><button class="icon-button" aria-label="Previous month" data-action="prev-month"><span data-icon="left"></span></button><label class="month-label"><span data-icon="calendar"></span><input id="month-input" type="month" aria-label="Select month"></label><button class="icon-button" aria-label="Next month" data-action="next-month"><span data-icon="right"></span></button></div>
+  </div>
+  <div id="storage-warning" class="warning" hidden>Unable to connect to the server. Your records have not been changed.</div>
+  <div id="loading" class="loading-state" role="status">Loading your financial records…</div>
+  <div id="dashboard-view" class="page-view" data-view="dashboard" hidden>
+    <section class="summary" id="summary" aria-label="Financial overview"></section>
+    <div class="dashboard-grid">
+      <section id="cashflow-overview" class="panel dashboard-panel"></section>
+      <section id="wallet-overview" class="panel dashboard-panel"></section>
+    </div>
+    <section id="spending-overview" class="panel dashboard-panel"></section>
+  </div>
+  <div class="page-view" data-view="income" hidden><section id="income" class="panel"></section></div>
+  <div class="page-view" data-view="fixed" hidden><section id="fixed" class="panel"></section></div>
+  <div class="page-view" data-view="accounts" hidden><section id="accounts" class="panel accounts-panel"></section></div>
+  <div class="page-view expense-view" data-view="daily" hidden>
+    <section id="history" class="panel"></section>
+    <section id="daily" class="panel"></section>
+  </div>
+  <div class="page-view heatmap-view" data-view="activity" hidden><section id="activity" class="panel"></section></div>
+  <footer>Amounts in BDT (৳). Your data is synced to your account.</footer>
+</main>
+</div>
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-body" id="dialog-content"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/static/ledger.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

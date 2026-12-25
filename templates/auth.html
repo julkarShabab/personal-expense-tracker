@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b2927">
+  <title>My Expense — Sign in</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/auth.css">
+</head>
+
+<body class="auth-page">
+  <main class="auth-shell">
+    <section class="auth-hero" aria-label="My Expense">
+      <a class="auth-brand" href="/login">
+        <span class="auth-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6.5h14a2 2 0 0 1 2 2v11H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2h12v3" />
+            <path d="M20 13h-5a2 2 0 0 0 0 4h5" />
+          </svg></span>
+        <span>My Expense<small>Personal tracker</small></span>
+      </a>
+      <div class="auth-hero-content">
+        <h1>Know where your money goes.</h1>
+        <p>All your income, expenses and balances, in one place — on any device.</p>
+        <div class="auth-hero-content">
+          <h1>Know where your money goes.</h1>
+          <p>All your income, expenses and balances, in one place — on any device.</p>
+        </div>
+      </div>
+    </section>
+    <section class="auth-form-side" aria-label="Account access">
+      <div class="auth-form-card">
+        <h2 id="auth-title">Welcome back</h2>
+        <p id="auth-subtitle">Log in to your personal tracker.</p>
+        {% if allow_signup %}
+        <div class="auth-tabs" role="group" aria-label="Account access">
+          <button type="button" class="auth-tab active" data-mode="login" aria-pressed="true">Log in</button>
+          <button type="button" class="auth-tab" data-mode="signup" aria-pressed="false">Sign up</button>
+        </div>
+        {% endif %}
+        <form id="auth-form">
+          <div class="field"><label for="username">Username</label>
+            <input id="username" name="username" type="text" required minlength="3" maxlength="32"
+              autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Enter your username">
+          </div>
+          <div class="field"><label for="password">Password</label>
+            <div class="password-field"><input id="password" name="password" type="password" required maxlength="128"
+                autocomplete="current-password" placeholder="Enter your password"><button type="button"
+                id="toggle-password" aria-label="Show password">Show</button></div>
+            <small id="password-hint" hidden>Use at least 5 characters.</small>
+          </div>
+          <div id="auth-error" class="form-error" role="alert"></div>
+          <button id="auth-submit" class="button primary auth-submit" type="submit">Log in</button>
+        </form>
+        <noscript>
+          <p class="form-error">JavaScript is required to use the tracker.</p>
+        </noscript>
+        <p class="auth-note">Your financial records belong to your account.</p>
+      </div>
+    </section>
+  </main>
+  <script src="/static/auth.js"></script>
+</body>
+
+</html>
