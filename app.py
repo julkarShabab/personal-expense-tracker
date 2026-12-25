@@ -256,7 +256,10 @@ def create_app(test_config=None):
         if not g.session:
             return error("Please log in again.", 401)
         row = get_db().execute("SELECT revision,state_json FROM ledgers WHERE user_id=?", (g.session["user_id"],)).fetchone()
-        return jsonify(state=json.loads(row["state_json"]), revision=row["revision"], csrf=g.session["csrf"], username=g.session["username"])
+        state = json.loads(row["state_json"])
+        # Existing ledgers and offline JSON exports predate the optional budgets field.
+        state.setdefault("budgets", [])
+        return jsonify(state=state, revision=row["revision"], csrf=g.session["csrf"], username=g.session["username"])
 
     def write_state(import_only=False):
         data, failure = protect_write()
@@ -276,11 +279,16 @@ def create_app(test_config=None):
         user_id = g.session["user_id"]
         db.begin()
         try:
-            if import_only:
+            if import_only or data.get("budgetSchema") != 1:
                 row = db.execute("SELECT state_json,revision FROM ledgers WHERE user_id=?" + (" FOR UPDATE" if db.postgres else ""), (user_id,)).fetchone()
-                if not is_empty(json.loads(row["state_json"])):
+                existing = json.loads(row["state_json"])
+                if import_only and not is_empty(existing):
                     db.rollback()
                     return error("Import is only available for a new, empty tracker.", 409)
+                # An older browser tab must not silently unlink budget expenses or erase budgets.
+                if existing.get("budgets") and data.get("budgetSchema") != 1:
+                    db.rollback()
+                    return error("Tracker updated. Reload the page before saving budget-related records.", 409)
             result = db.execute("UPDATE ledgers SET state_json=?,revision=revision+1,updated_at=? "
                                 "WHERE user_id=? AND revision=?", (state_json, int(time.time()), user_id, revision))
             if result.rowcount != 1:

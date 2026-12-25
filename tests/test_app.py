@@ -1,4 +1,5 @@
 import os
+import json
 import uuid
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from unittest.mock import patch
@@ -69,7 +70,7 @@ class TrackerTests(unittest.TestCase):
         return s
 
     def write(self, client, state, revision, csrf, path="/api/state", method="PUT"):
-        return client.open(path, method=method, json={"state":state,"revision":revision},
+        return client.open(path, method=method, json={"state":state,"revision":revision,"budgetSchema":1},
                            headers={**self.header, "X-CSRF-Token":csrf})
 
     def test_auth_required_and_invalid_password(self):
@@ -181,6 +182,81 @@ class TrackerTests(unittest.TestCase):
             self.assertEqual(r.status_code,401)
         r = self.client.post("/api/login", json={"username":"unknown_user","password":"Test-password-123!"}, headers=self.header)
         self.assertEqual(r.status_code,429)
+
+    def test_budget_lifecycle_and_legacy_clients(self):
+        first = self.sign_up()
+        old = self.example()
+        del old["budgets"]
+        # Simulate a version-1 database row that existed before this patch.
+        db = self.app.extensions["tracker_database"].connect()
+        try:
+            db.execute("UPDATE ledgers SET state_json=?", (json.dumps(old),))
+        finally:
+            db.close()
+        current = self.client.get("/api/state").get_json()
+        self.assertEqual(current["state"]["budgets"], [])
+        self.assertEqual(current["state"]["transactions"], old["transactions"])
+        state = current["state"]
+        state["budgets"].append({"id":"supper","name":"Office supper","month":self.month,"amount":100000})
+        response = self.write(self.client,state,0,first["csrf"])
+        self.assertEqual(response.status_code,200,response.get_json())
+        self.assertEqual(response.get_json()["state"]["transactions"],old["transactions"])
+        state["transactions"] += [
+            {"id":"meal1","kind":"expense","categoryId":"dinner","budgetId":"supper","name":"Supper","amount":12000,"date":self.day,"accountId":"cash"},
+            {"id":"meal2","kind":"expense","categoryId":"dinner","budgetId":"supper","name":"Supper","amount":18000,"date":self.day,"accountId":"bkash"},
+        ]
+        response = self.write(self.client,state,1,first["csrf"])
+        self.assertEqual(response.status_code,200,response.get_json())
+        self.assertEqual(response.get_json()["state"]["transactions"][-1]["budgetId"],"supper")
+        old_write = self.client.put("/api/state",json={"state":old,"revision":2},
+                                    headers={**self.header,"X-CSRF-Token":first["csrf"]})
+        self.assertEqual(old_write.status_code,409)
+        self.assertIn("Reload", old_write.get_json()["error"])
+        broken = json.loads(json.dumps(state))
+        broken["transactions"][-1]["budgetId"] = "unknown"
+        self.assertEqual(self.write(self.client,broken,2,first["csrf"]).status_code,400)
+        broken = json.loads(json.dumps(state))
+        broken["budgets"][0]["month"]="2000-01"
+        self.assertEqual(self.write(self.client,broken,2,first["csrf"]).status_code,400)
+        broken = json.loads(json.dumps(state))
+        broken["budgets"][0]["amount"] = -1
+        self.assertEqual(self.write(self.client,broken,2,first["csrf"]).status_code,400)
+        broken = json.loads(json.dumps(state))
+        broken["transactions"][0]["budgetId"] = "supper"
+        self.assertEqual(self.write(self.client,broken,2,first["csrf"]).status_code,400)
+        # Overspending is allowed as long as the actual source account can pay.
+        state["transactions"][-1]["amount"]=110000
+        state["budgets"][0]["amount"]=90000
+        self.assertEqual(self.write(self.client,state,2,first["csrf"]).status_code,200)
+        # Second device can see the exact same budget and expenses.
+        other=self.app.test_client()
+        self.assertEqual(other.post("/api/login",json={"username":"julkar_test","password":"Test-password-123!"},headers=self.header).status_code,200)
+        self.assertEqual(other.get("/api/state").get_json()["state"],validate_state(state))
+        # Budget deletion preserves every financial transaction and only unlinks it.
+        state["budgets"]=[]
+        for t in state["transactions"]:
+            t.pop("budgetId",None)
+        self.assertEqual(self.write(self.client,state,3,first["csrf"]).status_code,200)
+        self.assertEqual(other.get("/api/state").get_json()["state"],validate_state(state))
+        self.assertEqual(self.write(self.client,initial_state(),4,first["csrf"]).status_code,200)
+        self.assertEqual(self.client.get("/api/state").get_json()["state"]["budgets"],[])
+
+    def test_import_legacy_empty_ledger_and_budget_export(self):
+        first=self.sign_up()
+        legacy = initial_state()
+        del legacy["budgets"]
+        db = self.app.extensions["tracker_database"].connect()
+        try:
+            db.execute("UPDATE ledgers SET state_json=?", (json.dumps(legacy),))
+        finally:
+            db.close()
+        data=self.example()
+        data["budgets"]=[{"id":"supper","month":self.month,"name":"Office supper","amount":100000}]
+        data["transactions"][-1]["budgetId"]="supper"
+        r=self.write(self.client,data,0,first["csrf"],"/api/import","POST")
+        self.assertEqual(r.status_code,200,r.get_json())
+        self.assertEqual(r.get_json()["state"],validate_state(data))
+        self.assertEqual(self.write(self.client,data,1,first["csrf"],"/api/import","POST").status_code,409)
 
     def test_static_assets_and_health(self):
         self.assertEqual(self.client.get("/healthz").status_code,200)

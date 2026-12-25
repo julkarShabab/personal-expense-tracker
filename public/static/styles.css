@@ -142,3 +142,25 @@ td .minor{font-size:.82rem}
 .day:disabled:hover{box-shadow:none}
 .user-avatar{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#215447;color:#d7f1e4;flex:none}.user-avatar svg{width:20px;height:20px}.user-profile{min-width:0;flex:1;overflow:hidden}.user-profile strong{display:block;font-size:.88rem;color:#e7f5ed;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.user-profile small{font-size:.72rem}.logout-button{width:32px;height:32px;flex:none;display:grid;place-items:center;border:0;background:transparent;color:#bcdbce;border-radius:7px}.logout-button:hover{background:#1f5649}.logout-button svg{width:19px;height:19px}.loading-state{padding:40px;background:white;border:1px solid #e3eae6;border-radius:14px;text-align:center;color:#627c70}.sidebar-tools{display:grid;gap:3px}
 @media(max-width:690px){.sidebar-tools{position:static;display:flex;margin:0;padding:0;gap:4px}.sidebar-tools .nav-link{font-size:.73rem;padding:5px 8px}.sidebar-bottom{display:flex;border:0;position:absolute;top:8px;right:10px;padding:2px;gap:4px}.user-avatar,.user-profile{display:none}.logout-button{width:34px;height:34px}.panel{scroll-margin-top:144px}}
+
+/* Monthly budgets — additive, using the existing dashboard palette. */
+.budget-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin-top:20px}
+.budget-card{border:1px solid var(--border);border-radius:13px;padding:20px;min-width:0;background:#fff}
+.budget-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+.budget-heading h3{font-size:1.05rem;overflow-wrap:anywhere;min-width:0;font-weight:720}
+.budget-label{color:var(--muted);font-size:.82rem;margin-bottom:4px}
+.budget-remaining{color:#087a4e;font-weight:750;font-size:clamp(1.5rem,3vw,2.1rem);letter-spacing:-.04em;overflow-wrap:anywhere}
+.budget-detail{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:18px;color:var(--muted);font-size:.83rem}
+.budget-detail strong{display:block;color:#253d31;overflow-wrap:anywhere;font-size:.95rem;margin-top:2px}
+.budget-progress{height:8px;background:#e8efeb;border-radius:6px;overflow:hidden;margin-top:13px}
+.budget-progress span{display:block;background:#16845b;height:100%;border-radius:6px}
+.budget-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:16px}
+.budget-status{font-size:.81rem;color:var(--muted)}
+.budget-card.is-full .budget-remaining,.budget-card.is-full .budget-status{color:#a36b17}
+.budget-card.is-full .budget-progress span{background:#c58c30}
+.budget-card.is-over{border-color:#eccac4}
+.budget-card.is-over .budget-remaining,.budget-card.is-over .budget-status{color:var(--red)}
+.budget-card.is-over .budget-progress span{background:#bc554c}
+.budget-history{color:#087a4e!important}
+@media(min-width:691px){.sidebar{overflow-y:auto}}
+@media(max-width:690px){.budget-card{padding:16px}.budget-grid{gap:12px}}

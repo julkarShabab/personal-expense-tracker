@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b2927">
 <meta name="description" content="Your personal finances, neatly organised.">
 <title>My Expense — Personal Tracker</title>
-<link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/styles.css?v=budgets1">
 </head>
 <body>
 <div class="app">
@@ -15,6 +15,7 @@
   <nav class="nav">
     <a href="#dashboard" class="nav-link active" data-nav="dashboard"><span data-icon="home"></span>Dashboard</a>
     <a href="#daily" class="nav-link" data-nav="daily"><span data-icon="receipt"></span>Expenses</a>
+    <a href="#budgets" class="nav-link" data-nav="budgets"><span data-icon="target"></span>Budgets</a>
     <a href="#income" class="nav-link" data-nav="income"><span data-icon="income"></span>Income</a>
     <a href="#fixed" class="nav-link" data-nav="fixed"><span data-icon="calendar"></span>Fixed expenses</a>
     <a href="#accounts" class="nav-link" data-nav="accounts"><span data-icon="bank"></span>Accounts</a>
@@ -53,6 +54,7 @@
     <section id="spending-overview" class="panel dashboard-panel"></section>
   </div>
   <div class="page-view" data-view="income" hidden><section id="income" class="panel"></section></div>
+  <div class="page-view" data-view="budgets" hidden><section id="budgets" class="panel"></section></div>
   <div class="page-view" data-view="fixed" hidden><section id="fixed" class="panel"></section></div>
   <div class="page-view" data-view="accounts" hidden><section id="accounts" class="panel accounts-panel"></section></div>
   <div class="page-view expense-view" data-view="daily" hidden>
@@ -65,7 +67,7 @@
 </div>
 <dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-body" id="dialog-content"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="/static/ledger.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/ledger.js?v=budgets1"></script>
+<script src="/static/app.js?v=budgets1"></script>
 </body>
 </html>

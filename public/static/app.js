@@ -1,6 +1,7 @@
 "use strict";
 const L=ExpenseLedger;
 const icons={
+ target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
  user:'<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',logout:'<path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>',
  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
  wallet:'<path d="M4 6.5h14a2 2 0 0 1 2 2v11H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2h12v3"/><path d="M20 13h-5a2 2 0 0 0 0 4h5"/><path d="M15 15h.01"/>',
@@ -59,7 +60,7 @@ async function persist(next,message,endpoint="/api/state",method="PUT"){
  const submit=$("dialog-content").querySelector('button[type="submit"]');
  if(submit)submit.disabled=true;
  try{
-  const response=await fetch(endpoint,{method,credentials:"same-origin",headers:{"Content-Type":"application/json","X-Expense-Request":"1","X-CSRF-Token":csrf},body:JSON.stringify({state:next,revision})});
+  const response=await fetch(endpoint,{method,credentials:"same-origin",headers:{"Content-Type":"application/json","X-Expense-Request":"1","X-CSRF-Token":csrf},body:JSON.stringify({state:next,revision,budgetSchema:1})});
   if(response.status===401){expired();return false}
   const data=await response.json();
   if(response.status===409){
@@ -83,10 +84,12 @@ const getAccount=id=>state.accounts.find(a=>a.id===id);
 const getCat=id=>state.categories.find(c=>c.id===id);
 const getTx=id=>state.transactions.find(t=>t.id===id);
 const getBill=id=>state.bills.find(b=>b.id===id);
+const getBudget=id=>(state.budgets||[]).find(b=>b.id===id);
 const paymentFor=id=>state.transactions.find(t=>t.kind==="bill"&&t.billId===id);
 const views={
  dashboard:["Dashboard","Your finances at a glance","Monthly overview"],
  daily:["Expenses","Review, filter and manage your spending",""],
+ budgets:["Budgets","Plan spending and track how much is left","Budgets for"],
  income:["Income","Manage your salary and additional income","Income for"],
  fixed:["Fixed expenses","Track reserved money and paid bills","Fixed expenses for"],
  accounts:["Accounts","View and manage where your money is kept","Balances for"],
@@ -108,7 +111,7 @@ function render(){
  document.querySelector('[data-action="next-month"]').disabled=month>=L.monthOf(today());
  $("summary").innerHTML='<div class="metric primary-metric '+(st.available<0?"negative":"")+'"><div class="watermark">'+icon("wallet")+'</div><div class="label">Available to spend</div><div class="value">'+money(st.available)+'</div><div class="meta">After reserving unpaid fixed expenses</div></div>'+
  metric("Total income",st.income,"income","Salary + extra income")+metric("Fixed expenses",st.fixed,"outgoing",money(st.reserved)+" reserved","expense")+metric("Actual balance",st.actual,"wallet",month===L.monthOf(today())?"Cash + Bank + MFS":"As of month end");
- renderOverview(st);renderIncome(st);renderFixed(st);renderAccounts(st);renderDaily(st);renderHeatmap(st);renderHistory(st);showView(activeView,false);
+ renderOverview(st);renderIncome(st);renderFixed(st);renderBudgets();renderAccounts(st);renderDaily(st);renderHeatmap(st);renderHistory(st);showView(activeView,false);
  $("storage-warning").hidden=!storageFailed;
 }
 function metric(label,amount,ic,meta,cls=""){return '<div class="metric"><div class="metric-icon '+cls+'">'+icon(ic)+'</div><div class="label">'+esc(label)+'</div><div class="value">'+money(amount)+'</div><div class="meta">'+esc(meta)+'</div></div>'}
@@ -145,6 +148,27 @@ function renderFixed(st){
  }
  html+='<div class="muted-strip"><span>Total: <strong>'+money(st.fixed)+'</strong></span><span>Paid: <strong class="paid">'+money(st.billPaid)+'</strong></span><span>Reserved: <strong class="unpaid">'+money(st.reserved)+'</strong></span></div><div class="progress"><div style="width:'+(st.fixed?st.billPaid/st.fixed*100:0)+'%"></div></div>';
  $("fixed").innerHTML=html;
+}
+function renderBudgets(){
+ const budgets=L.budgetStats(state,month);
+ let html=header("Monthly spending limits","target",button("Add budget","add-budget",{},"primary small"));
+ html+='<p class="section-caption">Budgets track planned spending without reserving money. Only recorded expenses reduce your balances.</p>';
+ if(!budgets.length){
+  html+='<div class="empty"><strong>No budgets this month</strong>Set a limit for office supper, shopping or anything else.<br>'+button("Create budget","add-budget",{},"secondary small")+'</div>';
+ }else{
+  html+='<div class="budget-grid">';
+  for(const b of budgets){
+   const ratio=b.spent/b.amount*100,over=b.remaining<0,full=b.remaining===0;
+   const cls=over?" is-over":full?" is-full":"";
+   html+='<article class="budget-card'+cls+'"><div class="budget-heading"><h3>'+esc(b.name)+'</h3>'+menu("budget",b.id)+'</div>'+
+     '<div class="budget-label">'+(over?"Over budget by":"Remaining budget")+'</div><div class="budget-remaining">'+money(Math.abs(b.remaining))+'</div>'+
+     '<div class="budget-detail"><span>Spent <strong>'+money(b.spent)+'</strong></span><span>Limit <strong>'+money(b.amount)+'</strong></span></div>'+
+     '<div class="budget-progress" role="progressbar" aria-label="'+esc(b.name+" budget used")+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.min(100,Math.round(ratio))+'" aria-valuetext="'+esc(Math.round(ratio)+"% used")+'"><span style="width:'+Math.min(100,ratio)+'%"></span></div>'+
+     '<div class="budget-foot"><span class="budget-status">'+(over?"Over budget · ":full?"Limit reached · ":"")+Math.round(ratio)+'% used</span>'+button("Record expense","budget-expense",{id:b.id},"secondary small")+'</div></article>';
+  }
+  html+='</div>';
+ }
+ $("budgets").innerHTML=html;
 }
 function renderAccounts(st){
  let html=header("My accounts","wallet",button("Add account","add-account")+button("Record transfer","transfer",{},"secondary small","transfer"));
@@ -195,7 +219,7 @@ function renderHistory(st){
  '<div class="history-totals"><div class="summary-number"><span>Total spent</span><strong>'+money(total)+'</strong></div><div class="summary-number"><span>Transactions</span><strong>'+list.length+'</strong></div></div>';
  if(!list.length){html+='<div class="empty"><strong>No expenses in this period</strong>Choose a different date range or add an expense.</div>'}
  else {html+='<div class="table-wrap"><table><thead><tr><th>Date</th><th>Expense</th><th>Category</th><th>Payment source</th><th class="right">Amount</th><th aria-label="Actions"></th></tr></thead><tbody>';
-  for(const t of list){const c=t.kind==="bill"?{name:"Fixed expense",icon:"calendar"}:getCat(t.categoryId);const b=t.kind==="bill"?getBill(t.billId):null;const title=t.kind==="bill"?b?.name:c?.id==="other"?t.name:c?.name;html+='<tr><td class="date-label">'+esc(dateLabel(t.date))+'</td><td><div class="table-expense"><div class="category-icon">'+icon(c?.icon)+'</div><div><strong>'+esc(title||"Expense")+'</strong>'+(t.kind==="expense"&&t.name&&c?.id!=="other"?'<span class="minor">'+esc(t.name)+'</span>':"")+'</div></div></td><td><span class="tag">'+esc(c?.name||"Expense")+'</span></td><td>'+esc(getAccount(t.accountId)?.name)+'</td><td class="right amount negative-text">−'+money(t.amount)+'</td><td>'+menu(t.kind==="bill"?"bill":"transaction",t.kind==="bill"?t.billId:t.id)+'</td></tr>'}
+  for(const t of list){const c=t.kind==="bill"?{name:"Fixed expense",icon:"calendar"}:getCat(t.categoryId);const b=t.kind==="bill"?getBill(t.billId):null;const budget=t.kind==="expense"?getBudget(t.budgetId):null;const title=t.kind==="bill"?b?.name:c?.id==="other"?t.name:c?.name;html+='<tr><td class="date-label">'+esc(dateLabel(t.date))+'</td><td><div class="table-expense"><div class="category-icon">'+icon(c?.icon)+'</div><div><strong>'+esc(title||"Expense")+'</strong>'+(t.kind==="expense"&&t.name&&c?.id!=="other"?'<span class="minor">'+esc(t.name)+'</span>':"")+(budget?'<span class="minor budget-history">Budget: '+esc(budget.name)+'</span>':"")+'</div></div></td><td><span class="tag">'+esc(c?.name||"Expense")+'</span></td><td>'+esc(getAccount(t.accountId)?.name)+'</td><td class="right amount negative-text">−'+money(t.amount)+'</td><td>'+menu(t.kind==="bill"?"bill":"transaction",t.kind==="bill"?t.billId:t.id)+'</td></tr>'}
  html+='</tbody></table></div><div class="muted-strip"><span>'+list.length+' '+(list.length===1?"expense":"expenses")+'</span><span>Total: <strong>'+money(total)+'</strong></span></div>'}
  $("history").innerHTML=html;
 }
@@ -236,14 +260,34 @@ function showPay(id){
  const b=getBill(id);if(!b||paymentFor(id))return;
  dialog("Pay "+b.name,"Choose the account you actually paid from.",formWrap('<div class="total-row" style="margin:0 0 17px"><span>Payment amount</span><strong>'+money(b.amount)+'</strong></div>'+accountField("accountId","Payment source",state.lastAccount)+dateField(dateInputDefault(),true,"Payment date"),"Confirm payment"),fd=>{const accountId=String(fd.get("accountId")),date=String(fd.get("date"));if(!ensureDate(date))return showError("Choose a valid date in this month.");change(s=>{s.transactions.push({id:L.id(),kind:"bill",name:b.name,billId:b.id,amount:b.amount,accountId,date});s.lastAccount=accountId},"Payment recorded")})
 }
-function showExpense(id){
- const t=id?getTx(id):null;const defaultDate=t?.date||(activeView==="daily"&&historyPeriod!=="month"?historyAnchor:dateInputDefault()),recordMonth=L.monthOf(defaultDate);let category=t?.categoryId||"lunch";
+function showBudget(id){
+ const b=id?getBudget(id):null;if(id&&!b)return;
+ const recordMonth=b?.month||month;
+ const content=field("Budget name","name",input("name","text",b?.name||"",'required maxlength="80" placeholder="e.g. Office supper"'))+amountField(b?plain(b.amount):"","Monthly spending limit");
+ dialog(b?"Edit budget":"Add budget",monthLabel(recordMonth)+" · No money will be deducted when you set a limit.",formWrap(content,b?"Save changes":"Create budget"),fd=>{
+  const name=String(fd.get("name")).trim(),amount=cents(fd.get("amount"));
+  if(!name||!amount)return showError("Enter a budget name and positive amount.");
+  if((state.budgets||[]).some(x=>x.id!==b?.id&&x.month===recordMonth&&x.name.trim().toLowerCase()===name.toLowerCase()))return showError("This budget already exists in this month.");
+  change(s=>{s.budgets=s.budgets||[];const item={id:b?.id||L.id(),month:recordMonth,name,amount};s.budgets=s.budgets.filter(x=>x.id!==item.id);s.budgets.push(item)},b?"Budget updated":"Budget created");
+ });
+}
+function showExpense(id,budgetId){
+ const t=id?getTx(id):null;
+ const chosen=budgetId?getBudget(budgetId):null;
+ if(budgetId&&!chosen)return toast("That budget is no longer available.");
+ const defaultDate=t?.date||(chosen?(chosen.month===L.monthOf(today())?today():chosen.month+"-01"):(activeView==="daily"&&historyPeriod!=="month"?historyAnchor:dateInputDefault())),recordMonth=L.monthOf(defaultDate);
+ let category=t?.categoryId||(chosen?"other":"lunch");
  if(!getCat(category))category="other";
+ const budgetOptions=L.budgetStats(state,recordMonth);
+ const selectedBudget=t?.budgetId||chosen?.id||"";
  const options=()=>state.categories.map(c=>'<button type="button" class="cat-option '+(c.id===category?"active":"")+'" data-category="'+esc(c.id)+'" aria-pressed="'+(c.id===category)+'">'+icon(c.icon)+esc(c.name)+'</button>').join("");
- const form=dialog(t?"Edit expense":"Add daily expense","Choose a category, enter the amount and select your payment source.",formWrap('<div class="field"><label>Category</label><div id="category-picker" class="category-picker">'+options()+'</div></div>'+field(category==="other"?"What did you spend on?":"Note (optional)","name",input("name","text",t?.name||"",'maxlength="100" placeholder="e.g. Medicine, office lunch"'+(category==="other"?" required":"")))+amountField(t?plain(t.amount):"")+accountField("accountId","Payment source",t?.accountId||state.lastAccount)+dateField(defaultDate,true,"Date",recordMonth),t?"Save changes":"Add expense"),fd=>{
- const amount=cents(fd.get("amount")),date=String(fd.get("date")),accountId=String(fd.get("accountId")),name=String(fd.get("name")).trim();
- if(!amount||!ensureDate(date,recordMonth)||(category==="other"&&!name))return showError("Enter a positive amount, a valid date, and a description for Other.");
- change(s=>{const item={id:t?.id||L.id(),kind:"expense",categoryId:category,name,amount,accountId,date};s.transactions=s.transactions.filter(x=>x.id!==item.id);s.transactions.push(item);s.lastAccount=accountId},t?"Expense updated":"Expense added");
+ const budgetField=budgetOptions.length?field("Budget (optional)","budgetId",'<select id="f-budgetId" name="budgetId"><option value="">No budget</option>'+budgetOptions.map(b=>'<option value="'+esc(b.id)+'"'+(b.id===selectedBudget?" selected":"")+'>'+esc(b.name+" · "+(b.remaining<0?money(-b.remaining)+" over":money(b.remaining)+" left"))+'</option>').join("")+'</select>'):"";
+ const content='<div class="field"><label>Category</label><div id="category-picker" class="category-picker">'+options()+'</div></div>'+field(category==="other"?"What did you spend on?":"Note (optional)","name",input("name","text",t?.name||chosen?.name||"",'maxlength="100" placeholder="e.g. Medicine, office lunch"'+(category==="other"?" required":"")))+amountField(t?plain(t.amount):"")+accountField("accountId","Payment source",t?.accountId||state.lastAccount)+dateField(defaultDate,true,"Date",recordMonth)+budgetField;
+ const form=dialog(t?"Edit expense":chosen?"Record "+chosen.name+" expense":"Add daily expense","Choose the category, amount and payment source. A linked budget tracks the same expense.",formWrap(content,t?"Save changes":"Add expense"),fd=>{
+  const amount=cents(fd.get("amount")),date=String(fd.get("date")),accountId=String(fd.get("accountId")),name=String(fd.get("name")).trim(),linked=String(fd.get("budgetId")||"");
+  if(!amount||!ensureDate(date,recordMonth)||(category==="other"&&!name))return showError("Enter a positive amount, a valid date, and a description for Other.");
+  if(linked&&!budgetOptions.some(b=>b.id===linked))return showError("Choose a budget for this expense month.");
+  change(s=>{const item={id:t?.id||L.id(),kind:"expense",categoryId:category,name,amount,accountId,date};if(linked)item.budgetId=linked;s.transactions=s.transactions.filter(x=>x.id!==item.id);s.transactions.push(item);s.lastAccount=accountId},t?"Expense updated":"Expense added");
  });
  form.querySelector("#category-picker").addEventListener("click",e=>{const el=e.target.closest("[data-category]");if(!el)return;category=el.dataset.category;form.querySelector("#category-picker").innerHTML=options();form.querySelector('label[for="f-name"]').textContent=category==="other"?"What did you spend on?":"Note (optional)";form.querySelector("#f-name").required=category==="other";});
 }
@@ -276,6 +320,7 @@ function showMenu(kind,id){
  let label="",buttons="";
  if(kind==="transaction"){const t=getTx(id);if(!t)return;label=t.kind==="salary"?"Salary":t.kind==="expense"?(t.categoryId==="other"?t.name:getCat(t.categoryId)?.name):t.name;buttons=button("Edit","edit-transaction",{id},"secondary","edit")+button("Delete","delete-transaction",{id},"danger","trash")}
  else if(kind==="bill"){const b=getBill(id);if(!b)return;label=b.name;buttons=paymentFor(id)?button("Undo payment","undo-bill",{id},"secondary","undo"):button("Mark paid","pay-bill",{id},"secondary","check")+button("Edit","edit-bill",{id},"secondary","edit")+button("Delete","delete-bill",{id},"danger","trash")}
+ else if(kind==="budget"){const b=getBudget(id);if(!b)return;label=b.name;buttons=button("Record expense","budget-expense",{id},"secondary","plus")+button("Edit limit","edit-budget",{id},"secondary","edit")+button("Delete budget","delete-budget",{id},"danger","trash")}
  else if(kind==="account"){const a=getAccount(id);if(!a)return;label=a.name;buttons=button(a.id==="cash"?"Set starting balance":"Edit account","edit-account",{id},"secondary","edit")+(a.id!=="cash"?button("Remove account","delete-account",{id},"danger","trash"):"")}
  else if(kind==="category"){const c=getCat(id);if(!c)return;label=c.name;buttons=button("Edit category","edit-category",{id},"secondary","edit")+button("Remove category","delete-category",{id},"danger","trash")}
  dialog(label,"",'<div class="action-list">'+buttons+'</div>')
@@ -294,7 +339,7 @@ function showExport(scope){
  });
 }
 function showReset(){
- dialog("Reset all tracker data","Start over with an empty tracker.",'<div class="reset-warning"><strong>This cannot be undone.</strong><br>All income, expenses, fixed bills, transfers, account balances and custom categories will be removed. Your standard categories will be restored.</div><p class="section-caption">Export your transactions first if you want to keep a record.</p><form>'+field("Type RESET to confirm","confirmation",input("confirmation","text","",'required autocomplete="off" placeholder="RESET"'))+actions("Reset everything",true)+'</form>',async fd=>{
+ dialog("Reset all tracker data","Start over with an empty tracker.",'<div class="reset-warning"><strong>This cannot be undone.</strong><br>All income, expenses, fixed bills, budgets, transfers, account balances and custom categories will be removed. Your standard categories will be restored.</div><p class="section-caption">Export your transactions first if you want to keep a record.</p><form>'+field("Type RESET to confirm","confirmation",input("confirmation","text","",'required autocomplete="off" placeholder="RESET"'))+actions("Reset everything",true)+'</form>',async fd=>{
  if(String(fd.get("confirmation")).trim()!=="RESET")return showError("Type RESET exactly to confirm.");
  // Reset is performed only after explicit confirmation; otherwise saved data is untouched.
  if(await persist(L.initial(),"Tracker reset")){month=L.monthOf(today());historyAnchor=today();historyPeriod="month";historyKind="all";selectedDay="";activeView="dashboard";render();}
@@ -310,7 +355,7 @@ function exportLedger(){
 }
 function importLedger(){
  dialog("Import existing records","Choose the JSON file exported from the offline tracker. Import works only for an empty account.",
- '<form>'+field("Data file","file",'<input id="f-file" type="file" name="file" accept=".json,application/json" required>')+'<p class="section-caption">Accounts, categories, income, bills, expenses and transfers will be imported together.</p>'+actions("Import data")+'</form>',async fd=>{
+ '<form>'+field("Data file","file",'<input id="f-file" type="file" name="file" accept=".json,application/json" required>')+'<p class="section-caption">Accounts, categories, income, bills, budgets, expenses and transfers will be imported together.</p>'+actions("Import data")+'</form>',async fd=>{
   const file=fd.get("file");if(!file||!file.size||file.size>2*1024*1024)return showError("Choose a valid JSON file smaller than 2 MB.");
   let data;try{data=JSON.parse(await file.text())}catch(e){return showError("This is not a valid JSON data file.")}
   if(!data||data.version!==1)return showError("The data file is not a supported tracker export.");
@@ -356,6 +401,10 @@ document.addEventListener("click",e=>{
  case "set-salary":showIncome("salary");break;
  case "add-extra":showIncome("extra");break;
  case "add-expense":showExpense();break;
+ case "add-budget":showBudget();break;
+ case "edit-budget":showBudget(id);break;
+ case "budget-expense":showExpense(null,id);break;
+ case "delete-budget":{const b=getBudget(id);if(!b)break;confirm("Delete "+b.name+"?","Only the budget limit and links will be removed. The recorded expenses, dates and account balances will be kept.",()=>change(s=>{s.budgets=s.budgets.filter(x=>x.id!==id);for(const t of s.transactions)if(t.budgetId===id)delete t.budgetId},"Budget removed"),"Delete budget");break;}
  case "add-bill":showBill();break;
  case "edit-bill":showBill(id);break;
  case "pay-bill":showPay(id);break;

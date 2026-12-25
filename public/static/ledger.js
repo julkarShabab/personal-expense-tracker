@@ -1,7 +1,7 @@
 (function(root){
 "use strict";
 const builtin=[["breakfast","Breakfast","sandwich"],["lunch","Lunch","utensils"],["dinner","Dinner","bowl"],["snacks","Snacks","coffee"],["transport","Transport","bus"],["other","Other","dots"]].map(([id,name,icon])=>({id,name,icon,builtin:true}));
-const initial=()=>({version:1,accounts:[{id:"cash",type:"Cash",name:"Cash",opening:0}],categories:builtin.map(x=>({...x})),transactions:[],bills:[],lastAccount:"cash"});
+const initial=()=>({version:1,accounts:[{id:"cash",type:"Cash",name:"Cash",opening:0}],categories:builtin.map(x=>({...x})),transactions:[],bills:[],budgets:[],lastAccount:"cash"});
 const id=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const monthOf=d=>d.slice(0,7);
 function snapshot(s,end="9999-12-31"){
@@ -23,15 +23,30 @@ function stats(s,month){
  const balances=snapshot(s,month+"-31"),actual=Object.values(balances).reduce((a,b)=>a+b,0);
  return {salary,extra,income:salary+extra,daily,billPaid,fixed,reserved,balances,actual,available:actual-reserved,tx,bills};
 }
+function budgetStats(s,month){
+ // A budget is a spending target; it never changes balances or fixed-bill reserves.
+ const spent=new Map();
+ for(const t of s.transactions){if(t.kind==="expense"&&t.budgetId&&monthOf(t.date)===month)spent.set(t.budgetId,(spent.get(t.budgetId)||0)+t.amount);}
+ return (s.budgets||[]).filter(b=>b.month===month).map(b=>{const used=spent.get(b.id)||0;return {...b,spent:used,remaining:b.amount-used};});
+}
 function validate(s){
  const accounts=new Set(s.accounts.map(a=>a.id));
  if(s.accounts.some(a=>!Number.isSafeInteger(a.opening)||a.opening<0))return "Opening balances must be valid nonnegative amounts.";
  const billIds=new Set(s.bills.map(b=>b.id)), catIds=new Set(s.categories.map(c=>c.id));
  const salaryMonths=new Set(),paidBills=new Set();
+ const budgets=new Map(),budgetNames=new Set();
+ if(s.budgets!==undefined&&!Array.isArray(s.budgets))return "Invalid budgets.";
+ for(const b of s.budgets||[]){
+   if(!b||typeof b.id!=="string"||!b.id||budgets.has(b.id)||typeof b.name!=="string"||!b.name.trim()||b.name.length>80||!Number.isSafeInteger(b.amount)||b.amount<1||b.amount>100000000000||typeof b.month!=="string"||!validDate(b.month+"-01"))return "Enter a valid budget name and positive amount.";
+   const key=b.month+"|"+b.name.trim().toLowerCase();
+   if(budgetNames.has(key))return "A budget with this name already exists in this month.";
+   budgets.set(b.id,b);budgetNames.add(key);
+ }
  for(const t of s.transactions){
    if(!Number.isSafeInteger(t.amount)||t.amount<=0||!accounts.has(t.accountId)||!/^\d{4}-\d{2}-\d{2}$/.test(t.date))return "Invalid transaction.";
    if(t.kind==="salary"){let m=monthOf(t.date);if(salaryMonths.has(m))return "Only one salary entry is allowed per month.";salaryMonths.add(m);}
    if(t.kind==="expense"&&!catIds.has(t.categoryId))return "Choose an existing category.";
+   if(Object.hasOwn(t,"budgetId")&&(t.kind!=="expense"||!budgets.has(t.budgetId)||budgets.get(t.budgetId).month!==monthOf(t.date)))return "Choose a budget for this expense month.";
    if(t.kind==="bill"){const b=s.bills.find(b=>b.id===t.billId);if(!billIds.has(t.billId)||paidBills.has(t.billId)||b.amount!==t.amount||b.month!==monthOf(t.date))return "Invalid fixed expense payment.";paidBills.add(t.billId);}
    if(t.kind==="transfer"&&(!accounts.has(t.toAccountId)||t.toAccountId===t.accountId))return "Choose two different accounts.";
  }
@@ -69,14 +84,15 @@ function csvExport(s,from,to,scope="all"){
  const kindLabel={salary:"Salary",extra:"Additional income",expense:"Daily expense",bill:"Paid fixed expense",transfer:"Transfer"};
  // Escape delimiters and neutralize user-provided formula strings for spreadsheet applications.
  const quote=v=>{let x=String(v??"");if(/^[\s]*[=+\-@]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};
- const rows=[["Date","Type","Description","Category","Amount (BDT)","From account","To account","Note"].map(quote).join(",")];
+ const rows=[["Date","Type","Description","Category","Amount (BDT)","From account","To account","Note","Budget"].map(quote).join(",")];
  for(const t of tx){
   const c=s.categories.find(c=>c.id===t.categoryId),b=s.bills.find(b=>b.id===t.billId),incoming=t.kind==="salary"||t.kind==="extra";
   const desc=t.kind==="expense"?(c?.id==="other"?t.name:c?.name||"Expense"):t.kind==="bill"?b?.name||t.name:t.name||kindLabel[t.kind];
   const category=t.kind==="expense"?c?.name||"Other":t.kind==="bill"?"Fixed expense":"";
-  rows.push([quote(t.date),quote(kindLabel[t.kind]),quote(desc),quote(category),(t.amount/100).toFixed(2),quote(incoming?"":account(t.accountId)),quote(incoming?account(t.accountId):t.kind==="transfer"?account(t.toAccountId):""),quote(t.kind==="expense"&&c?.id!=="other"?t.name:"")].join(","));
+  const budget=(s.budgets||[]).find(b=>b.id===t.budgetId);
+  rows.push([quote(t.date),quote(kindLabel[t.kind]),quote(desc),quote(category),(t.amount/100).toFixed(2),quote(incoming?"":account(t.accountId)),quote(incoming?account(t.accountId):t.kind==="transfer"?account(t.toAccountId):""),quote(t.kind==="expense"&&c?.id!=="other"?t.name:""),quote(budget?.name||"")].join(","));
  }
  return {count:tx.length,csv:rows.join("\r\n")+"\r\n"};
 }
-const api={initial,id,snapshot,stats,validate,monthOf,validDate,shiftDate,periodRange,csvExport};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.ExpenseLedger=api;
+const api={initial,id,snapshot,stats,budgetStats,validate,monthOf,validDate,shiftDate,periodRange,csvExport};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.ExpenseLedger=api;
 })(globalThis);

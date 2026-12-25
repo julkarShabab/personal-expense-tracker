@@ -26,3 +26,46 @@ assert.deepEqual(L.periodRange("month","2024-02-15"),{start:"2024-02-01",end:"20
 const bad=JSON.parse(JSON.stringify(s));bad.transactions.push(tx("bad","expense","cash",300001,{categoryId:"other"}));assert.match(L.validate(bad),/Insufficient/);
 assert.equal(L.initial().transactions.length,0);
 console.log("PASS: income, bills, payments, transfers, custom categories, balances, date ranges, CSV scopes and reset.");
+
+// Monthly budgets are limits, not reserves. Only linked expenses count towards them.
+const b=L.initial();
+const past="2026-11",budget={id:"supper",month,name:"Office supper",amount:100000};
+b.accounts.push({id:"bkash",type:"MFS",name:"bKash",opening:50000});
+b.accounts[0].opening=200000;
+const actual=L.stats(b,month).actual,available=L.stats(b,month).available;
+b.budgets.push(budget,{id:"past",month:past,name:"Office supper",amount:100000});
+assert.equal(L.stats(b,month).actual,actual);
+assert.equal(L.stats(b,month).available,available);
+assert.equal(L.stats(b,month).reserved,0);
+assert.deepEqual(L.budgetStats(b,month),[{...budget,spent:0,remaining:100000}]);
+b.transactions.push(tx("supper1","expense","cash",12000,{categoryId:"dinner",name:"Office supper",budgetId:"supper"}));
+b.transactions.push(tx("supper2","expense","bkash",18000,{categoryId:"dinner",name:"Office supper",budgetId:"supper"}));
+b.transactions.push(tx("nonbudget","expense","cash",5000,{categoryId:"dinner",name:"Personal dinner"}));
+assert.equal(L.validate(b),"");
+assert.equal(L.budgetStats(b,month)[0].remaining,70000);
+assert.equal(L.budgetStats(b,past)[0].remaining,100000);
+assert.equal(L.stats(b,month).daily,35000);
+assert.equal(L.stats(b,month).actual,actual-35000);
+assert.equal(L.stats(b,month).balances.cash,183000);
+assert.equal(L.stats(b,month).balances.bkash,32000);
+const exportResult=L.csvExport(b,day,day,"expenses");
+assert.equal(exportResult.count,3);
+assert.match(exportResult.csv,/"Budget"/);
+assert.match(exportResult.csv,/"Office supper"\r\n/);
+b.transactions[0].amount=90000;
+assert.equal(L.budgetStats(b,month)[0].remaining,-8000);
+assert.equal(L.validate(b),""); // Over-budget spending is tracked, not blocked.
+b.transactions[0].budgetId="past";
+assert.match(L.validate(b),/budget for this expense month/);
+b.transactions[0].budgetId="supper";
+b.transactions=b.transactions.filter(t=>t.id!=="supper1");
+assert.equal(L.budgetStats(b,month)[0].remaining,82000);
+b.budgets=b.budgets.filter(x=>x.id!=="supper");
+delete b.transactions.find(t=>t.id==="supper2").budgetId;
+assert.equal(L.validate(b),"");
+assert.equal(L.stats(b,month).daily,23000); // Removing the budget does not delete spending.
+assert.equal(L.initial().budgets.length,0);
+const legacy=L.initial();delete legacy.budgets;
+assert.equal(L.validate(legacy),"");
+assert.deepEqual(L.budgetStats(legacy,month),[]);
+console.log("PASS: budget limits, source balances, edit/delete, overspending, month isolation, legacy data and CSV.");
